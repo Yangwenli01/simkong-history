@@ -1,0 +1,873 @@
+const VIDEOS=Array.from(document.querySelectorAll("#vidList .vid-card")).map(c=>({id:c.dataset.vid,era:c.dataset.era}));
+const FIGURES=Array.from(document.querySelectorAll("#figList .fig-card")).map(c=>{const q=s=>c.querySelector(s);return{no:+c.dataset.no,country:c.dataset.country,era:(q(".fig-era")||{}).textContent||c.dataset.country,title:q(".fig-name").textContent,dur:q(".fig-dur").textContent.replace("⏱ ",""),summary:q(".fig-sum").textContent,url:q("a").getAttribute("href")}});
+function getSaved(qid) {
+try {
+const raw = localStorage.getItem(qid);
+return raw ? JSON.parse(raw) : null;
+} catch { return null; }
+}
+function setSaved(qid, picked, correct) {
+try {
+localStorage.setItem(qid, JSON.stringify({ picked, correct }));
+} catch {}
+}
+let activeMap = "gojoseon";
+let activePinId = null;
+const MAP_GROUPS = [
+{ id: "all", label: "전체", keys: null },
+{ id: "gojoseon", label: "고조선", keys: ["gojoseon"] },
+{ id: "goguryeo", label: "고구려", keys: ["goguryeo_early", "goguryeo_peak", "goguryeo_sui", "goguryeo_tang"] },
+{ id: "baekje", label: "백제", keys: ["baekje_growth", "baekje_peak", "baekje_muryeong", "baekje_seong", "baekje_mu_uija", "baekje_fall"] },
+{ id: "silla", label: "신라", keys: ["silla_founding", "silla_naemul", "silla_jijeung_beopheung", "silla_peak", "silla_crisis_alliance"] },
+{ id: "gaya", label: "가야", keys: ["gaya_early", "gaya_late"] },
+{ id: "nambukguk", label: "남북국·통일신라", keys: ["unified_sinmun", "nambukguk", "balhae_fall", "unified_jangbogo", "unified_late"] },
+{ id: "husamguk", label: "후삼국", keys: ["husamguk_early", "husamguk_war"] }
+];
+let activeMapEra = "all";
+const SVGNS = "http://www.w3.org/2000/svg";
+function mapKeysInEra(eraId) {
+const g = MAP_GROUPS.find(x => x.id === eraId);
+return (g && g.keys) ? g.keys : Object.keys(MAPS);
+}
+function mapEraOfKey(key) {
+const g = MAP_GROUPS.find(x => x.keys && x.keys.indexOf(key) >= 0);
+return g ? g.id : "all";
+}
+function renderMapFilterUI() {
+const keys = mapKeysInEra(activeMapEra);
+const shown = {};
+keys.forEach(k => { shown[k] = true; });
+const mf = document.getElementById("mapFilters");
+if (mf) mf.classList.toggle("filtered", activeMapEra !== "all");
+document.querySelectorAll("#mapEraFilters .pill").forEach(p => {
+const on = p.dataset.mapEra === activeMapEra;
+p.classList.toggle("active", on);
+p.setAttribute("aria-pressed", on ? "true" : "false");
+});
+document.querySelectorAll("#mapFilters .pill").forEach(p => {
+const on = p.dataset.map === activeMap;
+p.classList.toggle("hidden", !(activeMapEra === "all" || !!shown[p.dataset.map]));
+p.classList.toggle("active", on);
+p.setAttribute("aria-pressed", on ? "true" : "false");
+});
+}
+function revealMapInFilters(mapKey) {
+if (activeMapEra !== "all" && mapKeysInEra(activeMapEra).indexOf(mapKey) < 0) {
+activeMapEra = mapEraOfKey(mapKey);
+}
+renderMapFilterUI();
+}
+function selectMapEra(eraId) {
+if (!MAP_GROUPS.some(g => g.id === eraId)) return;
+activeMapEra = eraId;
+if (eraId !== "all") {
+const keys = mapKeysInEra(eraId);
+if (keys.indexOf(activeMap) < 0) {
+activeMap = keys[0];
+activePinId = null;
+}
+}
+renderMap();
+}
+function hexA(hex, a) {
+const h = hex.replace("#", "");
+const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+return `rgba(${r},${g},${b},${a})`;
+}
+function svgEl(tag, attrs) {
+const n = document.createElementNS(SVGNS, tag);
+for (const k in attrs) n.setAttribute(k, attrs[k]);
+return n;
+}
+function arrowHead(x1, y1, x2, y2, color, size) {
+const ang = Math.atan2(y2 - y1, x2 - x1);
+const p = [[x2, y2]];
+[0.42, -0.42].forEach(o => p.push([x2 - size * Math.cos(ang + o), y2 - size * Math.sin(ang + o)]));
+return svgEl("path", { d: `M${p[0][0]} ${p[0][1]} L${p[1][0]} ${p[1][1]} L${p[2][0]} ${p[2][1]} Z`, fill: color });
+}
+let mapLandBaseD = null;
+function renderMap(mapKey) {
+if (mapKey && MAPS[mapKey]) {
+activeMap = mapKey;
+activePinId = null;
+}
+revealMapInFilters(activeMap);
+const data = MAPS[activeMap];
+document.getElementById("mapTitle").textContent = data.title;
+document.getElementById("mapNote").textContent = data.note;
+const svg = document.getElementById("historyMapSvg");
+const vb = data.vb || [0, 0, 575, 715];
+svg.setAttribute("viewBox", vb.join(" "));
+const wrap = document.getElementById("mapWrap");
+if (wrap) wrap.style.aspectRatio = vb[2] + " / " + vb[3];
+const mimg = document.getElementById("mapImg");
+if (mimg && mimg.getAttribute("src") !== data.img) mimg.setAttribute("src", data.img);
+const layer = document.getElementById("mapDynamicLayer");
+layer.innerHTML = "";
+const clipEl = document.getElementById("mapLandClipPath");
+if (clipEl) {
+if (mapLandBaseD === null) mapLandBaseD = clipEl.getAttribute("d") || "";
+clipEl.setAttribute("d", data.clipD || mapLandBaseD);
+const ck = 575 / data.view[2];
+clipEl.setAttribute("transform", data.clipTf || ("matrix(" + ck + " 0 0 " + ck + " " + (-data.view[0] * ck) + " " + (-data.view[1] * ck) + ")"));
+}
+const areaLayer = (data.areas && data.areas.length) ? svgEl("g", { "clip-path": "url(#mapLandClip)" }) : layer;
+if (areaLayer !== layer) layer.appendChild(areaLayer);
+data.areas.forEach(a => {
+const attrs = {
+d: a.d, fill: hexA(a.c, a.low ? 0.09 : 0.17), stroke: a.c, "stroke-width": a.w || 2,
+"stroke-linejoin": "round", "stroke-linecap": "round"
+};
+if (a.dash) attrs["stroke-dasharray"] = a.dash;
+areaLayer.appendChild(svgEl("path", attrs));
+});
+(data.labels || []).forEach(l => {
+const t = svgEl("text", { x: l.x, y: l.y, "text-anchor": "middle", class: "area-lbl" + (l.small ? " sm" : ""), fill: l.c });
+t.textContent = l.t;
+layer.appendChild(t);
+});
+(data.lines || []).forEach(ln => {
+const attrs = { d: ln.d, fill: "none", stroke: ln.c, "stroke-width": ln.w || 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" };
+if (ln.dash) attrs["stroke-dasharray"] = ln.dash;
+layer.appendChild(svgEl("path", attrs));
+if (ln.t) {
+const t = svgEl("text", { x: ln.lx, y: ln.ly, "text-anchor": ln.an || "middle", class: "arrow-lbl", fill: ln.c });
+t.textContent = ln.t;
+layer.appendChild(t);
+}
+});
+(data.arrows || []).forEach(ar => {
+const attrs = { d: ar.d, fill: "none", stroke: ar.c, "stroke-width": ar.w || 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" };
+if (!ar.solid) attrs["stroke-dasharray"] = "8 6";
+layer.appendChild(svgEl("path", attrs));
+const nums = ar.d.match(/-?\d+(\.\d+)?/g).map(Number);
+const n = nums.length;
+layer.appendChild(arrowHead(nums[n-4], nums[n-3], nums[n-2], nums[n-1], ar.c, 9));
+if (ar.t) {
+const t = svgEl("text", { x: ar.lx, y: ar.ly, "text-anchor": ar.an || "middle", class: "arrow-lbl", fill: ar.c });
+t.textContent = ar.t;
+layer.appendChild(t);
+}
+});
+if (!activePinId || !data.pins.some(p => p.id === activePinId)) activePinId = data.pins[0].id;
+data.pins.forEach(p => {
+const on = p.id === activePinId;
+const g = svgEl("g", { class: "pin-g" });
+const t = svgEl("text", {
+x: p.x + p.dx, y: p.y + p.dy, "text-anchor": p.an,
+class: "pin-lbl" + (on ? " on" : ""), fill: on ? "#100D0A" : "#2A2521"
+});
+t.textContent = p.label;
+g.appendChild(t);
+g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: on ? 15 : 9.5, fill: hexA(p.c, on ? 0.24 : 0.16) }));
+g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: on ? 7 : 5.6, fill: p.c, stroke: "#FFFFFF", "stroke-width": 2 }));
+g.addEventListener("click", () => { activePinId = p.id; renderMap(); });
+layer.appendChild(g);
+});
+const leg = document.getElementById("mapLegend");
+const ORDER = ["고구려","백제","신라","가야","부여","고조선(초기)","위만조선","진국·삼한","발해","통일신라"];
+const legendAreas = data.areas.slice().sort((a, b) => {
+const ia = ORDER.indexOf(a.n), ib = ORDER.indexOf(b.n);
+return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+});
+leg.innerHTML = legendAreas.map(a => `<span><i class="legend-dot" style="background:${a.c}"></i>${a.n}</span>`).join("");
+const leg2 = document.getElementById("mapRoutes");
+if (leg2) {
+leg2.innerHTML = (data.routes || []).map(r =>
+`<span><i class="legend-line${r.solid ? " solid" : ""}${r.thin ? " thin" : ""}${r.dash ? " dashed" : ""}" style="border-color:${r.c}"></i>${r.t}</span>`
+).join("");
+leg2.classList.toggle("hidden", !(data.routes && data.routes.length));
+}
+const pin = data.pins.find(p => p.id === activePinId) || data.pins[0];
+const ep = EPISODES.find(e => e.id === pin.ep);
+const infoBox = document.getElementById("mapInfoBox");
+infoBox.innerHTML = `
+<div class="map-info-top">
+<div class="map-info-title">📍 ${pin.name}</div>
+<div class="map-info-year">${pin.year}</div>
+</div>
+<div class="map-info-desc">${pin.desc}</div>
+${ep ? `<div class="map-info-actions">
+<button class="back-btn" id="mapGoVideoBtn" type="button">🎬 ${ep.id}편 영상 보기</button>
+<button class="back-btn" id="mapGoQuizBtn" type="button">📝 ${ep.id}편 퀴즈 풀기</button>
+</div>` : `<div class="map-info-soon">🎬 이 지역의 영상·퀴즈는 준비 중이에요</div>`}
+`;
+const goBtn = document.getElementById("mapGoQuizBtn");
+if (goBtn && ep) goBtn.onclick = () => startEpisodeQuiz(ep, "middle");
+const vidBtn = document.getElementById("mapGoVideoBtn");
+if (vidBtn && ep) vidBtn.onclick = () => { const v = VIDEOS.find(x => x.id === ep.id); if (v) showVideo(v); };
+}
+let activeTab = "episodes";
+let activeEra = "all";
+let activeTlEra = "all";
+let activeVidEra = "all";
+let activeFigFilter = "all";
+let figQuery = "";
+let quizQueue = [];
+let quizIdx = 0;
+let quizTitle = "";
+let resetArmed = false;
+let quizMode = "middle";
+let khistoryLevel = "beginner";
+let quizEpId = null;
+let examEra = "all";
+let noticeTimer = null;
+const ERA_LABELS = {
+all: "전체", gojoseon: "고조선·부여", goguryeo: "고구려", baekje: "백제",
+silla: "신라", gaya: "가야", nambukguk: "남북국시대", husamguk: "후삼국시대"
+};
+function epByNo(no) { return EPISODES.find(e => e.id === no) || null; }
+function elemOf(no) { return (ELEM_DATA && ELEM_DATA.episodes) ? (ELEM_DATA.episodes.find(e => e.ep_no === no) || null) : null; }
+function khOf(no) { return (KHISTORY_DATA && KHISTORY_DATA.episodes) ? (KHISTORY_DATA.episodes.find(e => e.ep_no === no) || null) : null; }
+function middleItems(ep) {
+return ep.questions.map(q => ({
+id: q.id, kind: "mc", bank: "middle", epId: ep.id, epName: `${ep.id}. ${ep.eraName}`, era: ep.era,
+q: q.q, quote: q.quote || "", source: "", sourceLabel: "",
+choices: q.choices.slice(), answer: q.answer, explain: q.explain
+}));
+}
+function elemOxItems(ep) {
+const ed = elemOf(ep.id);
+if (!ed) return [];
+return (ed.ox || []).map(o => ({
+id: o.ox_id, kind: "ox", bank: "elem", epId: ep.id, epName: `${ep.id}. ${ep.eraName}`, era: ep.era,
+q: o.statement, quote: "", source: "", sourceLabel: "",
+choices: ["O", "X"], answer: o.is_o ? 0 : 1, explain: o.explanation
+}));
+}
+function khItems(ep, level) {
+const kh = khOf(ep.id);
+if (!kh) return [];
+const arr = kh[level] || [];
+return arr.map(q => ({
+id: q.qid, kind: "mc", bank: level === "beginner" ? "kbeg" : "kint",
+epId: ep.id, epName: `${ep.id}. ${ep.eraName}`, era: ep.era,
+q: q.question, quote: "", source: q.source_box || "", sourceLabel: q.exam_source || "",
+choices: q.choices.slice(), answer: q.answer_index, explain: q.explanation
+}));
+}
+function allQuestionItems() {
+const out = [];
+EPISODES.forEach(ep => {
+out.push(...middleItems(ep));
+out.push(...elemOxItems(ep));
+out.push(...khItems(ep, "beginner"));
+out.push(...khItems(ep, "intermediate"));
+});
+return out;
+}
+function shuffleArr(arr) {
+for (let i = arr.length - 1; i > 0; i--) {
+const j = Math.floor(Math.random() * (i + 1));
+[arr[i], arr[j]] = [arr[j], arr[i]];
+}
+return arr;
+}
+function getWrongItems() {
+return allQuestionItems().filter(it => { const s = getSaved(it.id); return s && !s.correct; });
+}
+function epModeProgress(ep) {
+const count = ids => ids.reduce((s, id) => { const st = getSaved(id); return s + (st && st.correct ? 1 : 0); }, 0);
+const ed = elemOf(ep.id) || { ox: [], keywords: [] };
+const kh = khOf(ep.id) || { beginner: [], intermediate: [] };
+return {
+elem: [count((ed.ox || []).map(o => o.ox_id)), (ed.ox || []).length],
+middle: [count(ep.questions.map(q => q.id)), ep.questions.length],
+kbeg: [count((kh.beginner || []).map(q => q.qid)), (kh.beginner || []).length],
+kint: [count((kh.intermediate || []).map(q => q.qid)), (kh.intermediate || []).length]
+};
+}
+function updateHeaderStats() {
+let correctCount = 0;
+let stampedCount = 0;
+const totalQ = EPISODES.reduce((s, e) => s + e.questions.length, 0);
+EPISODES.forEach(ep => {
+let epCorrect = 0;
+ep.questions.forEach(q => {
+const st = getSaved(q.id);
+if (st && st.correct) {
+correctCount++;
+epCorrect++;
+}
+});
+if (epCorrect === ep.questions.length) stampedCount++;
+});
+document.getElementById("totalScoreNum").textContent = `${correctCount} / ${totalQ}`;
+document.getElementById("stampCountLbl").textContent = `도장 ${stampedCount} / ${EPISODES.length}개`;
+const pct = Math.round((correctCount / totalQ) * 100);
+document.getElementById("progressFill").style.width = `${pct}%`;
+document.getElementById("progressPct").textContent = `${pct}%`;
+const wb = document.getElementById("wrongNoteBtn");
+if (wb) {
+const wn = getWrongItems().length;
+wb.textContent = `📌 오답 노트 (${wn})`;
+wb.classList.toggle("empty", wn === 0);
+}
+}
+function renderEpisodes() {
+const grid = document.getElementById("epGrid");
+grid.innerHTML = "";
+const list = EPISODES.filter(ep => {
+if (activeEra === "all") return true;
+if (activeEra === "gojoseon") return ep.era === "gojoseon" || ep.era === "buyeo";
+return ep.era === activeEra;
+});
+list.forEach(ep => {
+let done = 0;
+ep.questions.forEach(q => {
+const st = getSaved(q.id);
+if (st && st.correct) done++;
+});
+const isCleared = done === ep.questions.length;
+const mp = epModeProgress(ep);
+const pill = (label, pair) =>
+`<span class="ep-mode${pair[0] === pair[1] && pair[1] > 0 ? " done" : ""}">${label} ${pair[0]}/${pair[1]}</span>`;
+const btn = document.createElement("button");
+btn.className = `ep-card ${isCleared ? "cleared" : ""}`;
+btn.innerHTML = `
+<div class="ep-num era-${ep.era}">${ep.id}</div>
+<div class="ep-body">
+<div class="ep-meta"><span>${ep.eraName}</span>·<span>${ep.period}</span></div>
+<div class="ep-title">${ep.title}</div>
+<div class="ep-desc">${ep.summary}</div>
+<div class="ep-modes">
+${pill("초등", mp.elem)}
+${pill("중·고등", mp.middle)}
+${pill("한능검 초급", mp.kbeg)}
+${pill("한능검 중급", mp.kint)}
+</div>
+</div>
+<div class="ep-status ${isCleared ? "done" : done > 0 ? "partial" : ""}">
+${isCleared ? "★ 완료" : `${done}/${ep.questions.length}`}
+</div>
+`;
+btn.onclick = () => startEpisodeQuiz(ep, "middle");
+grid.appendChild(btn);
+});
+}
+function timelineActionsHtml(item, ep) {
+const btns = [];
+if (ep) {
+btns.push(`<button class="tl-act vid" type="button" data-act="video">🎬 영상 보기</button>`);
+btns.push(`<button class="tl-act quiz" type="button" data-act="quiz">📝 퀴즈 풀기</button>`);
+}
+if (item && item.fig) btns.push(`<button class="tl-act fig" type="button" data-act="fig" data-fig="${item.fig}">👤 인물 열전</button>`);
+if (item && item.map) btns.push(`<button class="tl-act map" type="button" data-act="map" data-map="${item.map}" data-pin="${item.pin || ""}">🗺️ 지도 보기</button>`);
+if (!btns.length) return "";
+return `<div class="tl-actions">${btns.join("")}</div>`;
+}
+function openFigure(no) {
+const f = FIGURES.find(x => x.no === Number(no));
+if (!f) return;
+activeFigFilter = "husamguk";
+figQuery = "";
+const searchEl = document.getElementById("figSearch");
+if (searchEl) searchEl.value = "";
+document.querySelectorAll("#figFilters .pill").forEach(p => p.classList.toggle("active", p.dataset.fig === "husamguk"));
+showTab("figures");
+const el = document.getElementById("figCard-" + f.no);
+if (el) {
+if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+el.classList.remove("flash");
+void el.offsetWidth;
+el.classList.add("flash");
+setTimeout(() => el.classList.remove("flash"), 2400);
+}
+}
+function openMap(mapKey, pinId) {
+if (!MAPS[mapKey]) return;
+activeMap = mapKey;
+activePinId = pinId || (MAPS[mapKey].pins && MAPS[mapKey].pins[0] ? MAPS[mapKey].pins[0].id : null);
+revealMapInFilters(mapKey);
+showTab("map");
+const card = document.getElementById("mapCard");
+if (card) {
+if (card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
+card.classList.remove("flash");
+void card.offsetWidth;
+card.classList.add("flash");
+setTimeout(() => card.classList.remove("flash"), 2400);
+}
+}
+function renderTimeline() {
+const box = document.getElementById("timelineList");
+box.innerHTML = "";
+const list = TIMELINE.filter(item => {
+if (activeTlEra === "all") return true;
+if (activeTlEra === "gojoseon") return item.era === "gojoseon" || item.era === "buyeo";
+return item.era === activeTlEra;
+});
+list.forEach(item => {
+const ep = item.ep ? EPISODES.find(e => e.id === item.ep) : null;
+const el = document.createElement("div");
+el.className = "tl-item era-" + item.era;
+if (item.ep) el.dataset.ep = item.ep;
+if (item.fig) el.dataset.fig = String(item.fig);
+if (item.map) el.dataset.map = item.map;
+const hint = ep ? "탭해서 영상·퀴즈로 이어 보기 ▾" : "탭해서 인물 열전·지도로 이어 보기 ▾";
+el.innerHTML = `
+<span class="tl-dot ${item.era}"></span>
+<div class="tl-year">${item.year}</div>
+<div class="tl-title">${item.title}</div>
+<div class="tl-desc">${item.desc}</div>
+<div class="tl-hint">${hint}</div>
+${timelineActionsHtml(item, ep)}
+`;
+el.onclick = (ev) => {
+const t = ev && ev.target && ev.target.closest ? ev.target.closest("[data-act]") : null;
+if (t) {
+const act = t.dataset.act;
+if (act === "video" && ep) {
+const v = VIDEOS.find(x => x.id === ep.id);
+if (v) showVideo(v);
+} else if (act === "quiz" && ep) {
+startEpisodeQuiz(ep, "middle");
+} else if (act === "fig") {
+openFigure(t.dataset.fig || item.fig);
+} else if (act === "map") {
+openMap(t.dataset.map || item.map, t.dataset.pin || item.pin);
+}
+return;
+}
+el.classList.toggle("open");
+};
+box.appendChild(el);
+});
+}
+function renderStamps() {
+const grid = document.getElementById("stampGrid");
+grid.innerHTML = "";
+EPISODES.forEach(ep => {
+let done = 0;
+ep.questions.forEach(q => {
+const st = getSaved(q.id);
+if (st && st.correct) done++;
+});
+const stamped = done === ep.questions.length;
+const card = document.createElement("div");
+card.className = `stamp-card ${stamped ? "stamped" : ""}`;
+card.innerHTML = `
+<div class="stamp-circle">${stamped ? "합격" : ep.id}</div>
+<div class="stamp-name">${ep.eraName}</div>
+<div class="stamp-score">${done} / ${ep.questions.length} 정답</div>
+`;
+card.onclick = () => startEpisodeQuiz(ep, "middle");
+grid.appendChild(card);
+});
+}
+function videoWatched(id) {
+try { return localStorage.getItem("vid_" + id) === "1"; } catch { return false; }
+}
+function markVideoWatched(id) {
+try { localStorage.setItem("vid_" + id, "1"); } catch {}
+}
+function setVideoWatched(id, on) {
+if (!id) return;
+try {
+if (on) localStorage.setItem("vid_" + id, "1");
+else localStorage.removeItem("vid_" + id);
+} catch {}
+}
+function updateVideoCard(id) {
+const watched = videoWatched(id);
+const card = document.getElementById("vidCard-" + id);
+if (card) card.classList.toggle("watched", watched);
+const badge = document.getElementById("vidSeen-" + id);
+if (badge) badge.textContent = watched ? "✓ 봤어요" : "";
+const btn = document.getElementById("vidSeenBtn-" + id);
+if (btn) {
+btn.classList.toggle("on", watched);
+btn.setAttribute("aria-pressed", watched ? "true" : "false");
+btn.textContent = watched ? "✓ 봤어요" : "봤어요";
+}
+}
+function vidMatches(v) {
+if (activeVidEra === "all") return true;
+if (activeVidEra === "gojoseon") return v.era === "gojoseon" || v.era === "buyeo";
+return v.era === activeVidEra;
+}
+function renderVideos() {
+let shown = 0;
+VIDEOS.forEach(v => {
+const ok = vidMatches(v);
+const card = document.getElementById("vidCard-" + v.id);
+if (card) card.classList.toggle("hidden", !ok);
+if (ok) shown++;
+updateVideoCard(v.id);
+});
+const empty = document.getElementById("vidEmpty");
+if (empty) empty.classList.toggle("hidden", shown > 0);
+}
+function showVideo(v) {
+if (!v) return;
+if (activeTab !== "video") showTab("video");
+if (!vidMatches(v)) {
+activeVidEra = "all";
+document.querySelectorAll("#vidFilters .pill").forEach(p => p.classList.toggle("active", p.dataset.era === "all"));
+renderVideos();
+}
+const el = document.getElementById("vidCard-" + v.id);
+if (el) {
+if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+el.classList.remove("flash");
+void el.offsetWidth;
+el.classList.add("flash");
+setTimeout(() => el.classList.remove("flash"), 2400);
+}
+}
+const FIG_FILTER_COUNTRY = { goguryeo: "고구려", baekje: "백제", gaya: "가야", silla: "신라", unifiedsilla: "통일신라", balhae: "발해", husamguk: "후삼국" };
+function figMatches(f) {
+let filterOk = false;
+if (activeFigFilter === "all") filterOk = true;
+else if (activeFigFilter === "gojoseon") filterOk = (f.country === "고조선" || f.country === "부여");
+else filterOk = f.country === FIG_FILTER_COUNTRY[activeFigFilter];
+if (!filterOk) return false;
+const q = String(figQuery || "").trim().toLowerCase();
+if (!q) return true;
+const hay = (f.title + " " + f.country + " " + f.era + " " + f.summary + " " + f.dur).toLowerCase();
+return hay.indexOf(q) >= 0;
+}
+function renderFigures() {
+let shown = 0;
+FIGURES.forEach(f => {
+const ok = figMatches(f);
+const el = document.getElementById("figCard-" + f.no);
+if (el) el.classList.toggle("hidden", !ok);
+if (ok) shown++;
+});
+const cnt = document.getElementById("figCount");
+if (cnt) cnt.textContent = (shown === FIGURES.length ? ("전체 " + FIGURES.length + "명") : (shown + "명 표시 (전체 " + FIGURES.length + "명)"));
+const empty = document.getElementById("figEmpty");
+if (empty) empty.classList.toggle("hidden", shown > 0);
+}
+function showTab(tab) {
+activeTab = tab;
+document.querySelectorAll(".nav-tab").forEach(b => {
+b.classList.toggle("active", b.dataset.tab === tab);
+});
+document.getElementById("tab-episodes").classList.toggle("hidden", tab !== "episodes");
+document.getElementById("tab-video").classList.toggle("hidden", tab !== "video");
+document.getElementById("tab-figures").classList.toggle("hidden", tab !== "figures");
+document.getElementById("tab-timeline").classList.toggle("hidden", tab !== "timeline");
+document.getElementById("tab-map").classList.toggle("hidden", tab !== "map");
+document.getElementById("tab-stamps").classList.toggle("hidden", tab !== "stamps");
+document.getElementById("tab-quiz").classList.add("hidden");
+document.getElementById("navTabs").classList.remove("hidden");
+if (tab === "episodes") { updateHeaderStats(); renderEpisodes(); }
+if (tab === "video") renderVideos();
+if (tab === "figures") renderFigures();
+if (tab === "timeline") renderTimeline();
+if (tab === "map") renderMap();
+if (tab === "stamps") renderStamps();
+}
+function startEpisodeQuiz(ep, mode) {
+quizEpId = ep.id;
+quizMode = (mode === "elem" || mode === "khistory" || mode === "middle") ? mode : "middle";
+let items = [];
+let label = `${ep.id}편 · ${ep.eraName}`;
+if (quizMode === "elem") {
+items = elemOxItems(ep);
+label += " · 초등 입문";
+} else if (quizMode === "khistory") {
+items = khItems(ep, khistoryLevel);
+label += " · 한능검 " + (khistoryLevel === "beginner" ? "초급" : "중급");
+} else {
+quizMode = "middle";
+items = middleItems(ep);
+label += " · 중·고등 5지선다";
+}
+quizQueue = items;
+quizIdx = 0;
+quizTitle = label;
+openQuizScreen();
+}
+function setQuizMode(mode) {
+if (!quizEpId) return;
+const ep = epByNo(quizEpId);
+if (!ep) return;
+if (mode !== "elem" && mode !== "middle" && mode !== "khistory") return;
+startEpisodeQuiz(ep, mode);
+}
+function setKhistoryLevel(level) {
+if (level !== "beginner" && level !== "intermediate") return;
+khistoryLevel = level;
+if (quizEpId) {
+const ep = epByNo(quizEpId);
+if (ep) startEpisodeQuiz(ep, "khistory");
+}
+}
+function startWrongNoteQuiz() {
+const wrong = getWrongItems();
+if (!wrong.length) {
+showQuizNotice("🎉 아직 틀린 문제가 없어요! 문제를 풀다 틀리면 그 문제들이 여기에 모여요.");
+return false;
+}
+shuffleArr(wrong);
+quizEpId = null;
+quizMode = "wrong";
+quizQueue = wrong;
+quizIdx = 0;
+quizTitle = "📌 오답 노트 · 틀린 문제 다시 풀기";
+openQuizScreen();
+return true;
+}
+function examPool(era) {
+const all = allQuestionItems().filter(it => it.bank !== "elem");
+if (!era || era === "all") return all;
+if (era === "gojoseon") return all.filter(it => it.era === "gojoseon" || it.era === "buyeo");
+return all.filter(it => it.era === era);
+}
+function startRandomExam(era) {
+const key = ERA_LABELS[era] ? era : "all";
+const pool = shuffleArr(examPool(key).slice());
+quizEpId = null;
+quizMode = "exam";
+quizQueue = pool.slice(0, Math.min(10, pool.length));
+quizIdx = 0;
+quizTitle = `🎲 랜덤 모의고사 · ${ERA_LABELS[key]}`;
+openQuizScreen();
+return quizQueue.length;
+}
+function showQuizNotice(msg) {
+const n = document.getElementById("quizNotice");
+if (!n) return;
+n.textContent = msg;
+n.classList.remove("hidden");
+if (noticeTimer) clearTimeout(noticeTimer);
+noticeTimer = setTimeout(() => n.classList.add("hidden"), 4000);
+}
+let examConfigOpen = false;
+function toggleExamConfig(force) {
+examConfigOpen = force === undefined ? !examConfigOpen : !!force;
+const box = document.getElementById("examConfig");
+if (box) box.classList.toggle("hidden", !examConfigOpen);
+}
+function openQuizScreen() {
+document.getElementById("tab-episodes").classList.add("hidden");
+document.getElementById("tab-video").classList.add("hidden");
+document.getElementById("tab-figures").classList.add("hidden");
+document.getElementById("tab-timeline").classList.add("hidden");
+document.getElementById("tab-map").classList.add("hidden");
+document.getElementById("tab-stamps").classList.add("hidden");
+document.getElementById("navTabs").classList.add("hidden");
+document.getElementById("tab-quiz").classList.remove("hidden");
+renderQuestion();
+}
+function renderQuizModeBar() {
+const bar = document.getElementById("quizModeBar");
+if (!bar) return;
+const epMode = !!quizEpId && (quizMode === "elem" || quizMode === "middle" || quizMode === "khistory");
+bar.classList.toggle("hidden", !epMode);
+document.querySelectorAll("#quizModeTabs .mode-tab").forEach(b => {
+b.classList.toggle("active", b.dataset.mode === quizMode);
+});
+const sub = document.getElementById("khSubTabs");
+if (sub) sub.classList.toggle("hidden", quizMode !== "khistory");
+document.querySelectorAll("#khSubTabs .kh-subtab").forEach(b => {
+b.classList.toggle("active", b.dataset.level === khistoryLevel);
+});
+const vl = document.getElementById("quizVideoLink");
+if (vl) vl.classList.toggle("hidden", !quizEpId || !VIDEOS.some(v => v.id === quizEpId));
+}
+function quizLabelFor(item) {
+if (quizMode === "wrong") return `${quizTitle} · ${item.epName}`;
+if (quizMode === "exam") return `${quizTitle} (${item.epName})`;
+return quizTitle;
+}
+function renderQuestion() {
+const item = quizQueue[quizIdx];
+if (!item) return;
+renderQuizModeBar();
+document.getElementById("quizEpLabel").textContent = quizLabelFor(item);
+document.getElementById("quizCounter").textContent = `${quizIdx + 1} / ${quizQueue.length}`;
+document.getElementById("qText").textContent = item.q;
+const qQuote = document.getElementById("qQuote");
+if (item.quote) {
+qQuote.textContent = item.quote;
+qQuote.classList.remove("hidden");
+} else {
+qQuote.classList.add("hidden");
+}
+const sBox = document.getElementById("qSourceBox");
+if (sBox) {
+if (item.source) {
+document.getElementById("qSourceLabel").textContent = item.sourceLabel || "제시문";
+document.getElementById("qSourceText").textContent = item.source;
+sBox.classList.remove("hidden");
+} else {
+sBox.classList.add("hidden");
+}
+}
+const kBox = document.getElementById("keywordBox");
+if (kBox) {
+if (quizEpId && quizMode === "elem") {
+const ed = elemOf(quizEpId);
+if (ed && ed.keywords && ed.keywords.length) {
+kBox.innerHTML = `<div class="keyword-head">📚 핵심 키워드</div><div class="keyword-grid">` +
+ed.keywords.map(k => `<div class="keyword-card"><div class="keyword-term">${k.term}</div><div class="keyword-desc">${k.desc}</div></div>`).join("") +
+`</div>`;
+kBox.classList.remove("hidden");
+} else {
+kBox.classList.add("hidden");
+}
+} else {
+kBox.classList.add("hidden");
+}
+}
+const saved = getSaved(item.id);
+const labels = item.kind === "ox" ? ["O", "X"] : NUM_LABELS;
+const choicesBox = document.getElementById("choicesBox");
+choicesBox.innerHTML = "";
+item.choices.forEach((text, i) => {
+const btn = document.createElement("button");
+btn.className = "choice-btn" + (item.kind === "ox" ? " ox-btn" : "");
+if (saved) {
+if (i === item.answer) btn.classList.add("correct");
+else if (i === saved.picked) btn.classList.add("wrong");
+}
+if (item.kind === "ox") {
+btn.innerHTML = `<span class="c-num">${labels[i]}</span><span>${i === 0 ? "맞다 (O)" : "아니다 (X)"}</span>`;
+} else {
+btn.innerHTML = `<span class="c-num">${NUM_LABELS[i]}</span><span>${text}</span>`;
+}
+btn.onclick = () => pickAnswer(i);
+choicesBox.appendChild(btn);
+});
+const explainBox = document.getElementById("explainBox");
+const nextBtn = document.getElementById("nextQBtn");
+if (saved) {
+explainBox.className = `explain-box ${saved.correct ? "ok" : "no"}`;
+document.getElementById("explainTitle").textContent = saved.correct
+? `🎉 정답이에요! (${labels[item.answer]})`
+: `💡 정답은 ${labels[item.answer]}이에요`;
+document.getElementById("explainBody").textContent = item.explain;
+nextBtn.textContent = quizIdx < quizQueue.length - 1 ? "다음 문제 →" : "완료 · 목록으로";
+nextBtn.classList.remove("hidden");
+} else {
+explainBox.classList.add("hidden");
+nextBtn.classList.add("hidden");
+}
+}
+function pickAnswer(idx) {
+const item = quizQueue[quizIdx];
+if (!item) return;
+const isCorrect = idx === item.answer;
+setSaved(item.id, idx, isCorrect);
+updateHeaderStats();
+renderQuestion();
+}
+document.getElementById("quizBackBtn").onclick = () => showTab(activeTab);
+document.getElementById("nextQBtn").onclick = () => {
+if (quizIdx < quizQueue.length - 1) {
+quizIdx++;
+renderQuestion();
+} else {
+showTab(activeTab);
+}
+};
+document.getElementById("wrongNoteBtn").onclick = () => { toggleExamConfig(false); startWrongNoteQuiz(); };
+document.getElementById("openExamBtn").onclick = () => toggleExamConfig();
+document.getElementById("examCancelBtn").onclick = () => toggleExamConfig(false);
+document.getElementById("startExamBtn").onclick = () => { toggleExamConfig(false); startRandomExam(examEra); };
+document.querySelectorAll("#examEraFilters .pill").forEach(btn => {
+btn.onclick = () => {
+examEra = btn.dataset.examEra;
+document.querySelectorAll("#examEraFilters .pill").forEach(p => p.classList.toggle("active", p === btn));
+};
+});
+document.querySelectorAll("#quizModeTabs .mode-tab").forEach(btn => {
+btn.onclick = () => setQuizMode(btn.dataset.mode);
+});
+document.querySelectorAll("#khSubTabs .kh-subtab").forEach(btn => {
+btn.onclick = () => setKhistoryLevel(btn.dataset.level);
+});
+document.getElementById("quizVideoLink").onclick = () => {
+if (!quizEpId) return;
+const v = VIDEOS.find(x => x.id === quizEpId);
+if (v) showVideo(v);
+};
+document.querySelectorAll("#navTabs .nav-tab").forEach(btn => {
+btn.onclick = () => showTab(btn.dataset.tab);
+});
+document.querySelectorAll("#eraFilters .pill").forEach(btn => {
+btn.onclick = () => {
+activeEra = btn.dataset.era;
+document.querySelectorAll("#eraFilters .pill").forEach(p => p.classList.toggle("active", p === btn));
+renderEpisodes();
+};
+});
+document.querySelectorAll("#tlFilters .pill").forEach(btn => {
+btn.onclick = () => {
+activeTlEra = btn.dataset.era;
+document.querySelectorAll("#tlFilters .pill").forEach(p => p.classList.toggle("active", p === btn));
+renderTimeline();
+};
+});
+document.querySelectorAll("#mapEraFilters .pill").forEach(btn => {
+btn.onclick = () => selectMapEra(btn.dataset.mapEra);
+});
+document.querySelectorAll("#mapFilters .pill").forEach(btn => {
+btn.onclick = () => {
+activeMap = btn.dataset.map;
+activePinId = null;
+renderMap();
+};
+});
+document.querySelectorAll("#vidFilters .pill").forEach(btn => {
+btn.onclick = () => {
+activeVidEra = btn.dataset.era;
+document.querySelectorAll("#vidFilters .pill").forEach(p => p.classList.toggle("active", p === btn));
+renderVideos();
+};
+});
+document.querySelectorAll("#figFilters .pill").forEach(btn => {
+btn.onclick = () => {
+activeFigFilter = btn.dataset.fig;
+document.querySelectorAll("#figFilters .pill").forEach(p => p.classList.toggle("active", p === btn));
+renderFigures();
+};
+});
+const figSearchEl = document.getElementById("figSearch");
+if (figSearchEl && figSearchEl.addEventListener) {
+figSearchEl.addEventListener("input", () => {
+figQuery = figSearchEl.value || "";
+renderFigures();
+});
+}
+const vidListEl = document.getElementById("vidList");
+if (vidListEl) {
+vidListEl.onclick = (ev) => {
+const t = ev && ev.target && ev.target.closest ? ev.target.closest("[data-vid-link]") : null;
+if (t) { setVideoWatched(t.dataset.vidLink, true); updateVideoCard(t.dataset.vidLink); }
+const b = ev && ev.target && ev.target.closest ? ev.target.closest("[data-vid-seen]") : null;
+if (b) {
+const id = b.dataset.vidSeen;
+setVideoWatched(id, !videoWatched(id));
+updateVideoCard(id);
+}
+};
+}
+document.getElementById("resetBtn").onclick = function() {
+if (!resetArmed) {
+resetArmed = true;
+this.textContent = "한 번 더 누르면 초기화됩니다";
+this.classList.add("confirm");
+setTimeout(() => {
+resetArmed = false;
+this.textContent = "풀이 기록 초기화";
+this.classList.remove("confirm");
+}, 3500);
+return;
+}
+try{allQuestionItems().forEach(q => localStorage.removeItem(q.id));}catch(e){}
+resetArmed = false;
+this.textContent = "초기화 완료!";
+this.classList.remove("confirm");
+updateHeaderStats();
+renderStamps();
+};
+
+updateHeaderStats();
+renderEpisodes();
+renderVideos();
+renderFigures();
