@@ -9,7 +9,7 @@
  *  - 온라인일 때는 항상 최신 파일을 받아 캐시를 갱신하므로, 내용을 고친 뒤
  *    VERSION을 올리면 옛 캐시가 activate에서 정리됨
  */
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 const PREFIX = "simkong-gh-";
 const SHELL_CACHE = PREFIX + "shell-" + VERSION;
 const RUNTIME_CACHE = PREFIX + "runtime-" + VERSION;
