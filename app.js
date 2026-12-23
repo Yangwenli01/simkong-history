@@ -21,7 +21,8 @@ const MAP_GROUPS = [
 { id: "silla", label: "신라", keys: ["silla_founding", "silla_naemul", "silla_jijeung_beopheung", "silla_peak", "silla_crisis_alliance"] },
 { id: "gaya", label: "가야", keys: ["gaya_early", "gaya_late"] },
 { id: "nambukguk", label: "남북국·통일신라", keys: ["unified_sinmun", "nambukguk", "balhae_fall", "unified_jangbogo", "unified_late"] },
-{ id: "husamguk", label: "후삼국", keys: ["husamguk_early", "husamguk_war"] }
+{ id: "husamguk", label: "후삼국", keys: ["husamguk_early", "husamguk_war"] },
+{ id: "goryeo", label: "고려", keys: ["goryeo_khitan", "goryeo_admin", "goryeo_yeojin_eastasia", "goryeo_ijagyeom_myocheong", "goryeo_musin", "goryeo_mongol", "goryeo_late", "goryeo_wihwado"] }
 ];
 let activeMapEra = "all";
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -86,6 +87,8 @@ const p = [[x2, y2]];
 return svgEl("path", { d: `M${p[0][0]} ${p[0][1]} L${p[1][0]} ${p[1][1]} L${p[2][0]} ${p[2][1]} Z`, fill: color });
 }
 let mapLandBaseD = null;
+const MAP_SOURCE_DEFAULT = "백지도 위에 시대별 영토 경계를 얹은 지도예요. 국경선은 백지도의 실제 해안선·강줄기와 사료로 확인한 범위를 따라 그렸어요.";
+const MAP_SOURCE_STATIC = "고려시대 인포그래픽 역사 지도예요. 「🔍 크게 보기 · 확대」로 확대해 글씨를 자세히 보고, 지도 위 표시를 눌러 장소 설명을 확인할 수 있어요.";
 function renderMap(mapKey) {
 if (mapKey && MAPS[mapKey]) {
 activeMap = mapKey;
@@ -93,6 +96,8 @@ activePinId = null;
 }
 revealMapInFilters(activeMap);
 const data = MAPS[activeMap];
+const isStatic = !!data.static;
+const pins = data.pins || [];
 document.getElementById("mapTitle").textContent = data.title;
 document.getElementById("mapNote").textContent = data.note;
 const svg = document.getElementById("historyMapSvg");
@@ -102,18 +107,29 @@ const wrap = document.getElementById("mapWrap");
 if (wrap) wrap.style.aspectRatio = vb[2] + " / " + vb[3];
 const mimg = document.getElementById("mapImg");
 if (mimg && mimg.getAttribute("src") !== data.img) mimg.setAttribute("src", data.img);
+if (mimg) mimg.setAttribute("alt", (data.title || "역사 지도") + " 지도");
+const toolsEl = document.getElementById("mapTools");
+if (toolsEl) toolsEl.classList.toggle("hidden", !isStatic);
+const zoomBtn = document.getElementById("mapZoomOpen");
+if (zoomBtn) zoomBtn.onclick = () => openMapZoom(data.img, (data.title || "역사 지도") + " 지도 확대 보기");
+const srcEl = document.getElementById("mapSource");
+if (srcEl) srcEl.textContent = isStatic ? MAP_SOURCE_STATIC : MAP_SOURCE_DEFAULT;
 const layer = document.getElementById("mapDynamicLayer");
 layer.innerHTML = "";
 const clipEl = document.getElementById("mapLandClipPath");
 if (clipEl) {
+if (isStatic || !data.view) {
+clipEl.setAttribute("d", "");
+} else {
 if (mapLandBaseD === null) mapLandBaseD = clipEl.getAttribute("d") || "";
 clipEl.setAttribute("d", data.clipD || mapLandBaseD);
 const ck = 575 / data.view[2];
 clipEl.setAttribute("transform", data.clipTf || ("matrix(" + ck + " 0 0 " + ck + " " + (-data.view[0] * ck) + " " + (-data.view[1] * ck) + ")"));
 }
-const areaLayer = (data.areas && data.areas.length) ? svgEl("g", { "clip-path": "url(#mapLandClip)" }) : layer;
+}
+const areaLayer = (!isStatic && data.areas && data.areas.length) ? svgEl("g", { "clip-path": "url(#mapLandClip)" }) : layer;
 if (areaLayer !== layer) layer.appendChild(areaLayer);
-data.areas.forEach(a => {
+(!isStatic ? (data.areas || []) : []).forEach(a => {
 const attrs = {
 d: a.d, fill: hexA(a.c, a.low ? 0.09 : 0.17), stroke: a.c, "stroke-width": a.w || 2,
 "stroke-linejoin": "round", "stroke-linecap": "round"
@@ -121,12 +137,12 @@ d: a.d, fill: hexA(a.c, a.low ? 0.09 : 0.17), stroke: a.c, "stroke-width": a.w |
 if (a.dash) attrs["stroke-dasharray"] = a.dash;
 areaLayer.appendChild(svgEl("path", attrs));
 });
-(data.labels || []).forEach(l => {
+(isStatic ? [] : (data.labels || [])).forEach(l => {
 const t = svgEl("text", { x: l.x, y: l.y, "text-anchor": "middle", class: "area-lbl" + (l.small ? " sm" : ""), fill: l.c });
 t.textContent = l.t;
 layer.appendChild(t);
 });
-(data.lines || []).forEach(ln => {
+(isStatic ? [] : (data.lines || [])).forEach(ln => {
 const attrs = { d: ln.d, fill: "none", stroke: ln.c, "stroke-width": ln.w || 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" };
 if (ln.dash) attrs["stroke-dasharray"] = ln.dash;
 layer.appendChild(svgEl("path", attrs));
@@ -136,7 +152,7 @@ t.textContent = ln.t;
 layer.appendChild(t);
 }
 });
-(data.arrows || []).forEach(ar => {
+(isStatic ? [] : (data.arrows || [])).forEach(ar => {
 const attrs = { d: ar.d, fill: "none", stroke: ar.c, "stroke-width": ar.w || 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" };
 if (!ar.solid) attrs["stroke-dasharray"] = "8 6";
 layer.appendChild(svgEl("path", attrs));
@@ -149,8 +165,25 @@ t.textContent = ar.t;
 layer.appendChild(t);
 }
 });
-if (!activePinId || !data.pins.some(p => p.id === activePinId)) activePinId = data.pins[0].id;
-data.pins.forEach(p => {
+if (isStatic) {
+if (pins.length) {
+if (!activePinId || !pins.some(p => p.id === activePinId)) activePinId = pins[0].id;
+pins.forEach(p => {
+const on = p.id === activePinId;
+const g = svgEl("g", { class: "pin-g pin-hot", "data-pin": p.id });
+const r = p.r || 13;
+if (on) {
+g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: r + 5, fill: "none", stroke: "#FFFFFF", "stroke-width": 4.5, "pointer-events": "none" }));
+g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: r + 5, fill: "none", stroke: p.c || "#C0392B", "stroke-width": 2.6, "pointer-events": "none" }));
+}
+g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: Math.max(r + 2, 13), fill: "none", "pointer-events": "all" }));
+g.addEventListener("click", () => { activePinId = p.id; renderMap(); });
+layer.appendChild(g);
+});
+}
+} else {
+if (!activePinId || !pins.some(p => p.id === activePinId)) activePinId = pins[0].id;
+pins.forEach(p => {
 const on = p.id === activePinId;
 const g = svgEl("g", { class: "pin-g" });
 const t = svgEl("text", {
@@ -164,13 +197,15 @@ g.appendChild(svgEl("circle", { cx: p.x, cy: p.y, r: on ? 7 : 5.6, fill: p.c, st
 g.addEventListener("click", () => { activePinId = p.id; renderMap(); });
 layer.appendChild(g);
 });
+}
 const leg = document.getElementById("mapLegend");
 const ORDER = ["고구려","백제","신라","가야","부여","고조선(초기)","위만조선","진국·삼한","발해","통일신라"];
-const legendAreas = data.areas.slice().sort((a, b) => {
+const legendAreas = (isStatic ? [] : (data.areas || [])).slice().sort((a, b) => {
 const ia = ORDER.indexOf(a.n), ib = ORDER.indexOf(b.n);
 return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
 });
 leg.innerHTML = legendAreas.map(a => `<span><i class="legend-dot" style="background:${a.c}"></i>${a.n}</span>`).join("");
+leg.classList.toggle("hidden", !legendAreas.length);
 const leg2 = document.getElementById("mapRoutes");
 if (leg2) {
 leg2.innerHTML = (data.routes || []).map(r =>
@@ -178,25 +213,209 @@ leg2.innerHTML = (data.routes || []).map(r =>
 ).join("");
 leg2.classList.toggle("hidden", !(data.routes && data.routes.length));
 }
-const pin = data.pins.find(p => p.id === activePinId) || data.pins[0];
-const ep = EPISODES.find(e => e.id === pin.ep);
 const infoBox = document.getElementById("mapInfoBox");
+if (isStatic && !pins.length) {
+infoBox.innerHTML = `<div class="map-info-desc" style="margin-bottom:0">🗺️ 한 장짜리 인포그래픽 역사 지도예요. 글씨가 작으면 위의 <b>🔍 크게 보기 · 확대</b> 버튼을 눌러 전체 화면으로 확대해 보세요.</div>`;
+return;
+}
+const pin = pins.find(p => p.id === activePinId) || pins[0];
+if (!pin) { infoBox.innerHTML = ""; return; }
+const ep = pin.ep ? EPISODES.find(e => e.id === pin.ep) : null;
+const infoTail = ep
+? `<div class="map-info-actions">
+<button class="back-btn" id="mapGoVideoBtn" type="button">🎬 ${ep.id}편 영상 보기</button>
+<button class="back-btn" id="mapGoQuizBtn" type="button">📝 ${ep.id}편 퀴즈 풀기</button>
+</div>`
+: (isStatic ? `<div class="map-info-soon">지도 위 다른 표시를 눌러 장소 설명도 확인해 보세요.</div>` : `<div class="map-info-soon">🎬 이 지역의 영상·퀴즈는 준비 중이에요</div>`);
 infoBox.innerHTML = `
 <div class="map-info-top">
 <div class="map-info-title">📍 ${pin.name}</div>
 <div class="map-info-year">${pin.year}</div>
 </div>
 <div class="map-info-desc">${pin.desc}</div>
-${ep ? `<div class="map-info-actions">
-<button class="back-btn" id="mapGoVideoBtn" type="button">🎬 ${ep.id}편 영상 보기</button>
-<button class="back-btn" id="mapGoQuizBtn" type="button">📝 ${ep.id}편 퀴즈 풀기</button>
-</div>` : `<div class="map-info-soon">🎬 이 지역의 영상·퀴즈는 준비 중이에요</div>`}
+${infoTail}
 `;
 const goBtn = document.getElementById("mapGoQuizBtn");
 if (goBtn && ep) goBtn.onclick = () => startEpisodeQuiz(ep, "middle");
 const vidBtn = document.getElementById("mapGoVideoBtn");
 if (vidBtn && ep) vidBtn.onclick = () => { const v = VIDEOS.find(x => x.id === ep.id); if (v) showVideo(v); };
 }
+const ZOOM = { open: false, scale: 1, tx: 0, ty: 0, fit: 1, nw: 0, nh: 0, pointers: new Map(), drag: null, pinch: null, lastTap: 0, lastTapX: 0, lastTapY: 0, moved: 0 };
+function zoomEls() {
+return {
+ov: document.getElementById("mapZoomOverlay"),
+stage: document.getElementById("mapZoomStage"),
+img: document.getElementById("mapZoomImg"),
+pct: document.getElementById("mapZoomPct")
+};
+}
+function zoomClamp() {
+const stage = zoomEls().stage;
+if (!stage) return;
+const sw = stage.clientWidth, sh = stage.clientHeight;
+const w = ZOOM.nw * ZOOM.scale, h = ZOOM.nh * ZOOM.scale;
+if (w <= sw) ZOOM.tx = (sw - w) / 2; else ZOOM.tx = Math.min(0, Math.max(sw - w, ZOOM.tx));
+if (h <= sh) ZOOM.ty = (sh - h) / 2; else ZOOM.ty = Math.min(0, Math.max(sh - h, ZOOM.ty));
+}
+function zoomApply() {
+const img = zoomEls().img, pct = zoomEls().pct;
+if (!img) return;
+img.style.transform = "translate(" + ZOOM.tx.toFixed(2) + "px," + ZOOM.ty.toFixed(2) + "px) scale(" + ZOOM.scale.toFixed(4) + ")";
+if (pct) pct.textContent = Math.round((ZOOM.fit ? ZOOM.scale / ZOOM.fit : 1) * 100) + "%";
+}
+function zoomFit() {
+const stage = zoomEls().stage;
+if (!stage || !ZOOM.nw) return;
+const sw = stage.clientWidth, sh = stage.clientHeight;
+ZOOM.fit = Math.min(sw / ZOOM.nw, sh / ZOOM.nh);
+ZOOM.scale = ZOOM.fit;
+ZOOM.tx = (sw - ZOOM.nw * ZOOM.scale) / 2;
+ZOOM.ty = (sh - ZOOM.nh * ZOOM.scale) / 2;
+zoomApply();
+}
+function zoomTo(next, cx, cy) {
+const stage = zoomEls().stage;
+if (!stage || !ZOOM.fit) return;
+const minS = ZOOM.fit, maxS = ZOOM.fit * 8;
+next = Math.max(minS, Math.min(maxS, next));
+const wx = (cx - ZOOM.tx) / ZOOM.scale, wy = (cy - ZOOM.ty) / ZOOM.scale;
+ZOOM.scale = next;
+ZOOM.tx = cx - wx * next;
+ZOOM.ty = cy - wy * next;
+zoomClamp();
+zoomApply();
+}
+function openMapZoom(src, alt) {
+const e = zoomEls();
+if (!e.ov || !e.img || !e.stage || !src) return;
+ZOOM.open = true;
+e.ov.classList.remove("hidden");
+document.body.classList.add("map-zoom-lock");
+e.img.alt = alt || "역사 지도 확대 보기";
+const prep = () => {
+ZOOM.nw = e.img.naturalWidth || 0;
+ZOOM.nh = e.img.naturalHeight || 0;
+if (!ZOOM.nw || !ZOOM.nh) return;
+e.img.style.width = ZOOM.nw + "px";
+e.img.style.height = ZOOM.nh + "px";
+zoomFit();
+};
+if (e.img.getAttribute("src") === src && e.img.complete && e.img.naturalWidth > 0) { prep(); return; }
+e.img.onload = prep;
+e.img.setAttribute("src", src);
+if (e.img.complete && e.img.naturalWidth > 0) { e.img.onload = null; prep(); }
+}
+function closeMapZoom() {
+const e = zoomEls();
+if (!e.ov) return;
+ZOOM.open = false;
+e.ov.classList.add("hidden");
+document.body.classList.remove("map-zoom-lock");
+ZOOM.pointers.clear();
+ZOOM.drag = null;
+ZOOM.pinch = null;
+if (e.stage) e.stage.classList.remove("dragging");
+}
+(function initMapZoom() {
+const e = zoomEls();
+if (!e.ov || !e.stage || !e.img) return;
+const stage = e.stage;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const local = (ev) => { const r = stage.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+stage.addEventListener("pointerdown", (ev) => {
+if (!ZOOM.open) return;
+if (ev.pointerType === "mouse" && ev.button !== 0) return;
+try { stage.setPointerCapture(ev.pointerId); } catch (err) {}
+const pt = local(ev);
+ZOOM.pointers.set(ev.pointerId, pt);
+ZOOM.moved = 0;
+if (ZOOM.pointers.size === 1) {
+ZOOM.drag = { id: ev.pointerId, x: pt.x, y: pt.y, tx: ZOOM.tx, ty: ZOOM.ty };
+ZOOM.pinch = null;
+stage.classList.add("dragging");
+} else if (ZOOM.pointers.size === 2) {
+const pts = [...ZOOM.pointers.values()];
+ZOOM.pinch = { d: dist(pts[0], pts[1]), c: mid(pts[0], pts[1]), scale: ZOOM.scale, tx: ZOOM.tx, ty: ZOOM.ty };
+ZOOM.drag = null;
+}
+ev.preventDefault();
+});
+stage.addEventListener("pointermove", (ev) => {
+if (!ZOOM.open || !ZOOM.pointers.has(ev.pointerId)) return;
+const pt = local(ev);
+ZOOM.pointers.set(ev.pointerId, pt);
+if (ZOOM.pointers.size >= 2 && ZOOM.pinch) {
+const pts = [...ZOOM.pointers.values()].slice(0, 2);
+const d = dist(pts[0], pts[1]);
+const c = mid(pts[0], pts[1]);
+const minS = ZOOM.fit, maxS = ZOOM.fit * 8;
+let ns = ZOOM.pinch.scale * (d / Math.max(ZOOM.pinch.d, 1));
+ns = Math.max(minS, Math.min(maxS, ns));
+const k = ns / ZOOM.pinch.scale;
+ZOOM.scale = ns;
+ZOOM.tx = c.x - (ZOOM.pinch.c.x - ZOOM.pinch.tx) * k;
+ZOOM.ty = c.y - (ZOOM.pinch.c.y - ZOOM.pinch.ty) * k;
+zoomClamp();
+zoomApply();
+ZOOM.moved += 1;
+} else if (ZOOM.drag && ZOOM.drag.id === ev.pointerId) {
+const dx = pt.x - ZOOM.drag.x, dy = pt.y - ZOOM.drag.y;
+if (Math.abs(dx) + Math.abs(dy) > 4) ZOOM.moved += 1;
+ZOOM.tx = ZOOM.drag.tx + dx;
+ZOOM.ty = ZOOM.drag.ty + dy;
+zoomClamp();
+zoomApply();
+}
+ev.preventDefault();
+});
+const endPtr = (ev) => {
+if (!ZOOM.pointers.has(ev.pointerId)) return;
+ZOOM.pointers.delete(ev.pointerId);
+if (ZOOM.pointers.size === 1) {
+const rest = [...ZOOM.pointers.entries()][0];
+ZOOM.pinch = null;
+ZOOM.drag = { id: rest[0], x: rest[1].x, y: rest[1].y, tx: ZOOM.tx, ty: ZOOM.ty };
+} else if (ZOOM.pointers.size === 0) {
+stage.classList.remove("dragging");
+const wasTap = ZOOM.moved < 6;
+ZOOM.drag = null;
+ZOOM.pinch = null;
+if (wasTap && ev.type === "pointerup") {
+const now = Date.now();
+if (now - ZOOM.lastTap < 320 && Math.abs(ev.clientX - ZOOM.lastTapX) < 30 && Math.abs(ev.clientY - ZOOM.lastTapY) < 30) {
+ZOOM.lastTap = 0;
+const p = local(ev);
+if (ZOOM.scale > ZOOM.fit * 1.6) zoomFit(); else zoomTo(ZOOM.fit * 2.6, p.x, p.y);
+} else {
+ZOOM.lastTap = now;
+ZOOM.lastTapX = ev.clientX;
+ZOOM.lastTapY = ev.clientY;
+}
+}
+}
+};
+stage.addEventListener("pointerup", endPtr);
+stage.addEventListener("pointercancel", endPtr);
+stage.addEventListener("wheel", (ev) => {
+if (!ZOOM.open) return;
+ev.preventDefault();
+const p = local(ev);
+zoomTo(ZOOM.scale * Math.exp(-ev.deltaY * 0.0015), p.x, p.y);
+}, { passive: false });
+const zin = document.getElementById("mapZoomIn"), zout = document.getElementById("mapZoomOut"), zfit = document.getElementById("mapZoomFit"), zclose = document.getElementById("mapZoomClose");
+if (zin) zin.onclick = () => zoomTo(ZOOM.scale * 1.45, stage.clientWidth / 2, stage.clientHeight / 2);
+if (zout) zout.onclick = () => zoomTo(ZOOM.scale / 1.45, stage.clientWidth / 2, stage.clientHeight / 2);
+if (zfit) zfit.onclick = zoomFit;
+if (zclose) zclose.onclick = closeMapZoom;
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && ZOOM.open) closeMapZoom(); });
+window.addEventListener("resize", () => {
+if (!ZOOM.open || !ZOOM.fit) return;
+const ratio = ZOOM.scale / ZOOM.fit;
+zoomFit();
+if (ratio > 1.01) zoomTo(ZOOM.fit * ratio, stage.clientWidth / 2, stage.clientHeight / 2);
+});
+})();
 let activeTab = "episodes";
 let activeEra = "all";
 let activeTlEra = "all";
