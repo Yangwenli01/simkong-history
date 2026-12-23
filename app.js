@@ -1,5 +1,5 @@
 const VIDEOS=Array.from(document.querySelectorAll("#vidList .vid-card")).map(c=>({id:c.dataset.vid,era:c.dataset.era}));
-const FIGURES=Array.from(document.querySelectorAll("#figList .fig-card")).map(c=>{const q=s=>c.querySelector(s);return{no:+c.dataset.no,country:c.dataset.country,era:(q(".fig-era")||{}).textContent||c.dataset.country,title:q(".fig-name").textContent,dur:q(".fig-dur").textContent.replace("⏱ ",""),summary:q(".fig-sum").textContent,url:q("a").getAttribute("href")}});
+const FIGURES=Array.from(document.querySelectorAll("#figList .fig-card")).map(c=>{const q=s=>c.querySelector(s);return{no:+c.dataset.no,country:c.dataset.country,period:c.dataset.period||"",era:(q(".fig-era")||{}).textContent||c.dataset.country,title:q(".fig-name").textContent,dur:q(".fig-dur").textContent.replace("⏱ ",""),summary:q(".fig-sum").textContent,url:q("a").getAttribute("href")}});
 function getSaved(qid) {
 try {
 const raw = localStorage.getItem(qid);
@@ -578,11 +578,12 @@ return `<div class="tl-actions">${btns.join("")}</div>`;
 function openFigure(no) {
 const f = FIGURES.find(x => x.no === Number(no));
 if (!f) return;
-activeFigFilter = "husamguk";
+const ff = FIG_COUNTRY_FILTER[f.country] || "all";
+activeFigFilter = ff;
 figQuery = "";
 const searchEl = document.getElementById("figSearch");
 if (searchEl) searchEl.value = "";
-document.querySelectorAll("#figFilters .pill").forEach(p => p.classList.toggle("active", p.dataset.fig === "husamguk"));
+document.querySelectorAll("#figFilters .pill").forEach(p => p.classList.toggle("active", p.dataset.fig === ff));
 showTab("figures");
 const el = document.getElementById("figCard-" + f.no);
 if (el) {
@@ -734,16 +735,19 @@ el.classList.add("flash");
 setTimeout(() => el.classList.remove("flash"), 2400);
 }
 }
-const FIG_FILTER_COUNTRY = { goguryeo: "고구려", baekje: "백제", gaya: "가야", silla: "신라", unifiedsilla: "통일신라", balhae: "발해", husamguk: "후삼국" };
+const FIG_FILTER_COUNTRY = { goguryeo: "고구려", baekje: "백제", gaya: "가야", silla: "신라", unifiedsilla: "통일신라", balhae: "발해", husamguk: "후삼국", goryeo: "고려" };
+const FIG_FILTER_PERIOD = { goryeo_early: "고려 전기", goryeo_mid: "고려 중기·무신정권", goryeo_invasion: "대몽항쟁·원 간섭기", goryeo_late: "고려 말" };
+const FIG_COUNTRY_FILTER = { "고조선": "gojoseon", "부여": "gojoseon", "고구려": "goguryeo", "백제": "baekje", "가야": "gaya", "신라": "silla", "통일신라": "unifiedsilla", "발해": "balhae", "후삼국": "husamguk", "고려": "goryeo" };
 function figMatches(f) {
 let filterOk = false;
 if (activeFigFilter === "all") filterOk = true;
 else if (activeFigFilter === "gojoseon") filterOk = (f.country === "고조선" || f.country === "부여");
+else if (FIG_FILTER_PERIOD[activeFigFilter]) filterOk = f.period === FIG_FILTER_PERIOD[activeFigFilter];
 else filterOk = f.country === FIG_FILTER_COUNTRY[activeFigFilter];
 if (!filterOk) return false;
 const q = String(figQuery || "").trim().toLowerCase();
 if (!q) return true;
-const hay = (f.title + " " + f.country + " " + f.era + " " + f.summary + " " + f.dur).toLowerCase();
+const hay = (f.title + " " + f.country + " " + f.era + " " + (f.period || "") + " " + f.summary + " " + f.dur).toLowerCase();
 return hay.indexOf(q) >= 0;
 }
 function renderFigures() {
@@ -755,7 +759,7 @@ if (el) el.classList.toggle("hidden", !ok);
 if (ok) shown++;
 });
 const cnt = document.getElementById("figCount");
-if (cnt) cnt.textContent = (shown === FIGURES.length ? ("전체 " + FIGURES.length + "명") : (shown + "명 표시 (전체 " + FIGURES.length + "명)"));
+if (cnt) cnt.textContent = (shown === FIGURES.length ? ("전체 " + FIGURES.length + "편") : (shown + "편 표시 (전체 " + FIGURES.length + "편)"));
 const empty = document.getElementById("figEmpty");
 if (empty) empty.classList.toggle("hidden", shown > 0);
 }
