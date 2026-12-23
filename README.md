@@ -32,7 +32,7 @@ index.html            앱 본체 (6개 탭: 퀴즈·영상·인물·연표·지�
 app.css               스타일 (라이트/다크 모드)
 app.js                화면 전환·퀴즈·지도·인물·연표 로직
 data_core.js          편별 영상·퀴즈·연표·인물 데이터
-data_data_maps.js     역사 지도 33종 데이터 (SVG 경로·라벨·핀)
+data_maps.js          역사 지도 33종 데이터 (SVG 경로·라벨·핀)
 base_map.jpg          백지도 배경
 map_*.jpg             지도 배경 33장
 thumb_01.jpg~25.jpg   영상 썸네일 25장 (720×405)
