@@ -35,7 +35,7 @@ data_core.js          편별 영상·퀴즈·연표·인물 데이터
 data_maps.js          역사 지도 33종 데이터 (SVG 경로·라벨·핀)
 base_map.jpg          백지도 배경
 map_*.jpg             지도 배경 33장
-thumb_01.jpg~25.jpg   영상 썸네일 25장 (720×405)
+thumbs_main/*.jpg     본편 영상 썸네일 25장 (640×360, 유튜브용 썸네일 경량판)
 fig_thumbs_sprite.jpg 인물 썸네일 스프라이트 (8열 × 7행, 53명)
 fig_thumbs_goryeo_sprite.jpg 고려 인물 썸네일 스프라이트 (6열 × 6행, 36명)
 manifest.json         PWA 매니페스트
