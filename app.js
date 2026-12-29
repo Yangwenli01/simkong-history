@@ -799,7 +799,9 @@ quizMode = "middle";
 items = middleItems(ep);
 label += " · 중·고등 5지선다";
 }
+let missingMode = null;
 if (!items.length) {
+if (quizMode === "elem" || quizMode === "khistory") missingMode = quizMode;
 quizMode = "middle";
 items = middleItems(ep);
 label = `${ep.id}편 · ${ep.eraName} · 중·고등 5지선다`;
@@ -808,6 +810,7 @@ quizQueue = items;
 quizIdx = 0;
 quizTitle = label;
 openQuizScreen();
+if (missingMode) showQuizNotice("이 편은 초등·한능검 문제가 아직 없어요", 6000);
 }
 function setQuizMode(mode) {
 if (!quizEpId) return;
@@ -856,13 +859,35 @@ quizTitle = `🎲 랜덤 모의고사 · ${ERA_LABELS[key]}`;
 openQuizScreen();
 return quizQueue.length;
 }
-function showQuizNotice(msg) {
-const n = document.getElementById("quizNotice");
+function quizNoticeTarget() {
+const qSec = document.getElementById("tab-quiz");
+if (qSec && !qSec.classList.contains("hidden")) {
+let qn = document.getElementById("quizNoticeQuiz");
+if (!qn) {
+const wrap = qSec.querySelector(".quiz-wrap");
+if (!wrap) return null;
+qn = document.createElement("div");
+qn.id = "quizNoticeQuiz";
+qn.className = "quiz-notice hidden";
+qn.setAttribute("role", "status");
+const bar = document.getElementById("quizModeBar");
+wrap.insertBefore(qn, bar && bar.parentNode === wrap ? bar.nextSibling : wrap.firstChild);
+}
+return qn;
+}
+return document.getElementById("quizNotice");
+}
+function showQuizNotice(msg, ms) {
+const n = quizNoticeTarget();
 if (!n) return;
+["quizNotice", "quizNoticeQuiz"].forEach(id => {
+const el = document.getElementById(id);
+if (el && el !== n) el.classList.add("hidden");
+});
 n.textContent = msg;
 n.classList.remove("hidden");
 if (noticeTimer) clearTimeout(noticeTimer);
-noticeTimer = setTimeout(() => n.classList.add("hidden"), 4000);
+noticeTimer = setTimeout(() => n.classList.add("hidden"), ms || 4000);
 }
 let examConfigOpen = false;
 function toggleExamConfig(force) {
@@ -879,6 +904,8 @@ document.getElementById("tab-map").classList.add("hidden");
 document.getElementById("tab-stamps").classList.add("hidden");
 document.getElementById("navTabs").classList.add("hidden");
 document.getElementById("tab-quiz").classList.remove("hidden");
+const qnPrev = document.getElementById("quizNoticeQuiz");
+if (qnPrev) qnPrev.classList.add("hidden");
 renderQuestion();
 }
 function renderQuizModeBar() {
