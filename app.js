@@ -735,9 +735,9 @@ el.classList.add("flash");
 setTimeout(() => el.classList.remove("flash"), 2400);
 }
 }
-const FIG_FILTER_COUNTRY = { goguryeo: "고구려", baekje: "백제", gaya: "가야", silla: "신라", unifiedsilla: "통일신라", balhae: "발해", husamguk: "후삼국", goryeo: "고려", joseon: "조선", modern: "개화기" };
-const FIG_FILTER_PERIOD = { goryeo_early: "고려 전기", goryeo_mid: "고려 중기·무신정권", goryeo_invasion: "대몽항쟁·원 간섭기", goryeo_late: "고려 말", joseon_early: "조선 전기", joseon_mid: "조선 중기", joseon_late: "조선 후기", joseon_sedae: "세도 정치기", modern_1: "개화기 1부", modern_2: "개화기 2부", modern_3: "개화기 3부" };
-const FIG_COUNTRY_FILTER = { "고조선": "gojoseon", "부여": "gojoseon", "고구려": "goguryeo", "백제": "baekje", "가야": "gaya", "신라": "silla", "통일신라": "unifiedsilla", "발해": "balhae", "후삼국": "husamguk", "고려": "goryeo", "조선": "joseon", "개화기": "modern" };
+const FIG_FILTER_COUNTRY = { goguryeo: "고구려", baekje: "백제", gaya: "가야", silla: "신라", unifiedsilla: "통일신라", balhae: "발해", husamguk: "후삼국", goryeo: "고려", joseon: "조선", modern: "개화기", colonial: "일제강점기" };
+const FIG_FILTER_PERIOD = { goryeo_early: "고려 전기", goryeo_mid: "고려 중기·무신정권", goryeo_invasion: "대몽항쟁·원 간섭기", goryeo_late: "고려 말", joseon_early: "조선 전기", joseon_mid: "조선 중기", joseon_late: "조선 후기", joseon_sedae: "세도 정치기", modern_1: "개화기 1부", modern_2: "개화기 2부", modern_3: "개화기 3부", colonial_1: "일제강점기 1부", colonial_2: "일제강점기 2부", colonial_3: "일제강점기 3부", colonial_4: "일제강점기 4부" };
+const FIG_COUNTRY_FILTER = { "고조선": "gojoseon", "부여": "gojoseon", "고구려": "goguryeo", "백제": "baekje", "가야": "gaya", "신라": "silla", "통일신라": "unifiedsilla", "발해": "balhae", "후삼국": "husamguk", "고려": "goryeo", "조선": "joseon", "개화기": "modern", "일제강점기": "colonial" };
 function figMatches(f) {
 let filterOk = false;
 if (activeFigFilter === "all") filterOk = true;
