@@ -433,7 +433,7 @@ let examEra = "all";
 let noticeTimer = null;
 const ERA_LABELS = {
 all: "전체", gojoseon: "고조선·부여", goguryeo: "고구려", baekje: "백제",
-silla: "신라", gaya: "가야", nambukguk: "남북국시대", husamguk: "후삼국시대"
+silla: "신라", gaya: "가야", nambukguk: "남북국시대", husamguk: "후삼국시대", goryeo: "고려"
 };
 function epByNo(no) { return EPISODES.find(e => e.id === no) || null; }
 function elemOf(no) { return (ELEM_DATA && ELEM_DATA.episodes) ? (ELEM_DATA.episodes.find(e => e.ep_no === no) || null) : null; }
@@ -798,6 +798,11 @@ label += " · 한능검 " + (khistoryLevel === "beginner" ? "초급" : "중급")
 quizMode = "middle";
 items = middleItems(ep);
 label += " · 중·고등 5지선다";
+}
+if (!items.length) {
+quizMode = "middle";
+items = middleItems(ep);
+label = `${ep.id}편 · ${ep.eraName} · 중·고등 5지선다`;
 }
 quizQueue = items;
 quizIdx = 0;
