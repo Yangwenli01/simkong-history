@@ -619,18 +619,20 @@ return item.era === activeTlEra;
 });
 list.forEach(item => {
 const ep = item.ep ? EPISODES.find(e => e.id === item.ep) : null;
+const epBadge = item.ep ? `<span class="tl-ep">본편 ${item.ep}</span>` : "";
 const el = document.createElement("div");
 el.className = "tl-item era-" + item.era;
 if (item.ep) el.dataset.ep = item.ep;
 if (item.fig) el.dataset.fig = String(item.fig);
 if (item.map) el.dataset.map = item.map;
-const hint = ep ? "탭해서 영상·퀴즈로 이어 보기 ▾" : "탭해서 인물 열전·지도로 이어 보기 ▾";
+const hasSide = !!(item.fig || item.map);
+const hint = ep ? "탭해서 영상·퀴즈로 이어 보기 ▾" : (hasSide ? "탭해서 인물 열전·지도로 이어 보기 ▾" : (item.ep ? `본편 ${item.ep} — 영상·퀴즈는 업로드 뒤 이어져요` : ""));
 el.innerHTML = `
 <span class="tl-dot ${item.era}"></span>
-<div class="tl-year">${item.year}</div>
+<div class="tl-year">${item.year}${epBadge}</div>
 <div class="tl-title">${item.title}</div>
 <div class="tl-desc">${item.desc}</div>
-<div class="tl-hint">${hint}</div>
+${hint ? `<div class="tl-hint">${hint}</div>` : ""}
 ${timelineActionsHtml(item, ep)}
 `;
 el.onclick = (ev) => {
