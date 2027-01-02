@@ -22,7 +22,8 @@ const MAP_GROUPS = [
 { id: "gaya", label: "가야", keys: ["gaya_early", "gaya_late"] },
 { id: "nambukguk", label: "남북국·통일신라", keys: ["unified_sinmun", "nambukguk", "balhae_fall", "unified_jangbogo", "unified_late"] },
 { id: "husamguk", label: "후삼국", keys: ["husamguk_early", "husamguk_war"] },
-{ id: "goryeo", label: "고려", keys: ["goryeo_khitan", "goryeo_admin", "goryeo_yeojin_eastasia", "goryeo_ijagyeom_myocheong", "goryeo_musin", "goryeo_mongol", "goryeo_late", "goryeo_wihwado"] }
+{ id: "goryeo", label: "고려", keys: ["goryeo_khitan", "goryeo_admin", "goryeo_yeojin_eastasia", "goryeo_ijagyeom_myocheong", "goryeo_musin", "goryeo_mongol", "goryeo_late", "goryeo_wihwado"] },
+{ id: "joseon", label: "조선", keys: ["joseon_8provinces", "joseon_4gun_6jin", "joseon_sarim_sahwa", "joseon_imjin", "joseon_naval", "joseon_jeongyu", "joseon_horan", "joseon_economy_daedong", "joseon_yeongjo_jeongjo", "joseon_sedo_uprising"] }
 ];
 let activeMapEra = "all";
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -88,7 +89,8 @@ return svgEl("path", { d: `M${p[0][0]} ${p[0][1]} L${p[1][0]} ${p[1][1]} L${p[2]
 }
 let mapLandBaseD = null;
 const MAP_SOURCE_DEFAULT = "백지도 위에 시대별 영토 경계를 얹은 지도예요. 국경선은 백지도의 실제 해안선·강줄기와 사료로 확인한 범위를 따라 그렸어요.";
-const MAP_SOURCE_STATIC = "고려시대 인포그래픽 역사 지도예요. 「🔍 크게 보기 · 확대」로 확대해 글씨를 자세히 보고, 지도 위 표시를 눌러 장소 설명을 확인할 수 있어요.";
+const MAP_SOURCE_STATIC = "시대별 인포그래픽 역사 지도예요. 「🔍 크게 보기 · 확대」로 확대해 글씨를 자세히 보고, 지도 위 표시를 눌러 장소 설명을 확인할 수 있어요.";
+const MAP_SOURCE_STATIC_NOPIN = "시대별 인포그래픽 역사 지도예요. 「🔍 크게 보기 · 확대」로 확대해 글씨를 자세히 볼 수 있어요.";
 function renderMap(mapKey) {
 if (mapKey && MAPS[mapKey]) {
 activeMap = mapKey;
@@ -113,7 +115,7 @@ if (toolsEl) toolsEl.classList.toggle("hidden", !isStatic);
 const zoomBtn = document.getElementById("mapZoomOpen");
 if (zoomBtn) zoomBtn.onclick = () => openMapZoom(data.img, (data.title || "역사 지도") + " 지도 확대 보기");
 const srcEl = document.getElementById("mapSource");
-if (srcEl) srcEl.textContent = isStatic ? MAP_SOURCE_STATIC : MAP_SOURCE_DEFAULT;
+if (srcEl) srcEl.textContent = isStatic ? (pins.length ? MAP_SOURCE_STATIC : MAP_SOURCE_STATIC_NOPIN) : MAP_SOURCE_DEFAULT;
 const layer = document.getElementById("mapDynamicLayer");
 layer.innerHTML = "";
 const clipEl = document.getElementById("mapLandClipPath");
